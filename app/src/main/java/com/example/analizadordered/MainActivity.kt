@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.wifi.ScanResult
-import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -24,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.analizadordered.ui.theme.AnalizadorDeRedTheme
-
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +42,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-
 //ignora los permisos faltantes porque los estamos manejando manualmente
 @SuppressLint("MissingPermission")
 @Composable
@@ -53,8 +51,7 @@ fun PantallaPrincipalWifi() {
     val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
 
     // identificamos si esta encendido el wifi o nel
-    val isWifiEnabled = wifiManager.isWifiEnabled
-
+    var isWifiEnabled by remember { mutableStateOf(wifiManager.isWifiEnabled) }
 
     // verificacion si el permiso de ubicacion ya fue otorgado
     var tienePermiso by remember {
@@ -66,10 +63,25 @@ fun PantallaPrincipalWifi() {
         )
     }
 
-
     // variable para guaradar la losta de redes que encontremos, empieza vacia
     var redesEscaneadas by remember { mutableStateOf<List<ScanResult>>(emptyList()) }
 
+    // variables para los datos de la red actual (necesarias para que la pantalla reaccione)
+    var ssid by remember { mutableStateOf("Desconectado") }
+    var rssi by remember { mutableStateOf(0) }
+
+    // Bucle para actualizar la información cada 2 segundos sin trabar la app
+    LaunchedEffect(tienePermiso, isWifiEnabled) {
+        while (true) {
+            isWifiEnabled = wifiManager.isWifiEnabled
+            if (tienePermiso && isWifiEnabled) {
+                val info = wifiManager.connectionInfo
+                ssid = info.ssid ?: "Desconectado"
+                rssi = info.rssi
+            }
+            delay(2000)
+        }
+    }
 
     // pedir permiso con ventana flotante
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -77,7 +89,6 @@ fun PantallaPrincipalWifi() {
     ) { permissions ->
         tienePermiso = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
     }
-
 
     //abre la app y si no tiene permiso lo manda solicitar
     LaunchedEffect(Unit) {
@@ -105,7 +116,6 @@ fun PantallaPrincipalWifi() {
             modifier = Modifier.padding(bottom = 16.dp, top = 16.dp)
         )
 
-
         Card(
             modifier = Modifier.fillMaxWidth(),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
@@ -128,11 +138,6 @@ fun PantallaPrincipalWifi() {
             // y tambien el Wi-Fi está encendido
             if (isWifiEnabled) {
 
-                // obtenemos la información de la red a la que estamos conectados en este momento
-                val wifiInfo: WifiInfo = wifiManager.connectionInfo
-                val ssid = wifiInfo.ssid // sacamos nombre de la red
-                val rssi = wifiInfo.rssi // sacamos intensidad de la red
-
                 // tarjeta para mostrar la red conectada actuamente
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -148,10 +153,8 @@ fun PantallaPrincipalWifi() {
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-
                 // boton para regresar redes cercanas
                 Button(onClick = {
-
                     //actualizamos nuestra variable con los nuevos datos
                     redesEscaneadas = wifiManager.scanResults
                 }) {
@@ -159,7 +162,6 @@ fun PantallaPrincipalWifi() {
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
-
 
                 //renderiza los elemeentos que caben en pantalla
                 LazyColumn(modifier = Modifier.fillMaxWidth()) {
